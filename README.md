@@ -58,6 +58,10 @@ Requires Hermes `>=1.0.8`. The plugin imports only `@hermes/plugin-sdk`, `react`
 
 Live check on packaged Hermes Desktop 1.1.1 in an isolated profile: the banner appeared in the later of two chats in one folder and not in the folder's oldest chat or a single-chat folder; **Save as Project** created exactly one Project with the right primary folder and showed “Saved as a Project.” while leaving the composer draft and chat messages untouched; the sidebar regrouped under the new Project; **Not now** hid the banner across chat switches and a page reload and created nothing; switching chats right after clicking Save cancelled the save before any write and the offer came back on return; chats in the already-saved folder got no offer. The 1.1.1 gateway's `session.list` proved to be live-scope only (see Known limitations).
 
+![Offer above the composer](docs/live-offer.png)
+
+![Saved, with the draft kept and the new Project in the sidebar](docs/live-saved.png)
+
 ## Development
 
 No dependencies. From the repository root:
