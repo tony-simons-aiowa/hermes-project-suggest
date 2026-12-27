@@ -137,6 +137,7 @@ test('Linux and Windows home-lookalikes, system profiles, AppData and malformed 
     String.raw`C:\Users\tony\OneDrive - Contoso`, String.raw`C:\Users\tony\OneDrive - Personal`,
     String.raw`C:\Users\tony\Application Data\app`, String.raw`C:\Users\tony\Local Settings\app`,
     String.raw`C:\Users\tony\APPDAT~1\Local\app`,
+    String.raw`C:\Users\tony\APPLIC~1\app`, String.raw`C:\Users\tony\LOCALS~1\app`,
     'C:\\Users\\' + 'a'.repeat(256) + '\\app', String.raw`C:\Users\tony\app` + 'x'.repeat(513),
   ]
   for (const path of rejected) {
