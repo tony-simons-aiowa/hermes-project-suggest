@@ -6,13 +6,13 @@ A Hermes Desktop plugin that offers to save a repeatedly used local chat folder 
 
 When an established, idle primary chat in a local profile is using a folder you have already chatted in (a distinct, older session in the same folder), a small banner above the composer offers **Save as Project** and **Not now**.
 
-Platforms: macOS, Linux (including Windows' WSL2) and Windows. A folder can qualify only beneath a user home: `/Users/<name>/<folder>/…` on macOS, `/home/<name>/<folder>/…` on Linux and WSL, or a drive's `\Users\<name>\<folder>\…` on Windows (either path separator). Other volumes and drives, Windows network/UNC paths, `/mnt/c/…` Windows folders seen from WSL, `/root`, the user's home itself and Windows shared profiles never qualify.
+Platforms: macOS, Linux (including Windows' WSL2) and Windows. A folder can qualify only beneath a user home: `/Users/<name>/<folder>/…` on macOS, `/home/<name>/<folder>/…` on Linux and WSL, or a drive's `\Users\<name>\<folder>\…` on Windows (backslash paths). Other volumes and drives, Windows network/UNC paths, `/mnt/c/…` Windows folders seen from WSL, `/root`, the user's home itself and Windows shared profiles never qualify.
 
 ## When it appears
 
 - The focused composer is the active, primary chat in a **local** connection and profile: the runtime and durable session IDs, session owner, focused profile, gateway profile, gateway readiness and the plugin-visible connection must all agree, and no Hermes cloud serving may be reported.
 - The chat is idle (not busy, not awaiting a response, and its per-session busy flag is clear).
-- The composer's folder is a specific user folder: home itself, generic containers (`Developer`, `dev`, `src`, `repos`, `work`, `workspace`, `GitHub`, `Documents/GitHub`, `Pictures`, `Music`, `Videos`, `Templates`, `Public`, `projects`, `code`, `Documents`, `Desktop`, `Downloads`, …), `~/Library`, `/Users/Shared`, Linux `snap` state, Windows `AppData`, Windows shared profiles (`Public`, `Default`, `Default User`, `All Users`), the `Documents/Codex` data path, hidden components, and working-state folders (`scratch`, `cache`, `tmp`, `temp`, `node_modules`) never qualify.
+- The composer's folder is a specific user folder: home itself, generic containers (`Developer`, `dev`, `src`, `repos`, `work`, `workspace`, `GitHub`, `Documents/GitHub`, `Pictures`, `Music`, `Videos`, `Templates`, `Public`, `projects`, `code`, `Documents`, `Desktop`, `Downloads`, …), `~/Library`, `/Users/Shared`, Linux `snap` state, Windows `AppData` (and its legacy aliases), Windows shared profiles (`Public`, `Default`, `Default User`, `All Users`), the `Documents/Codex` data path, hidden components, and working-state folders (`scratch`, `cache`, `tmp`, `temp`, `node_modules`) never qualify.
 - The folder was used in a **distinct earlier** persisted session that also has this exact `cwd`, is live in the running Desktop (open or restored since the desktop started) and is corroborated by `session.list`.
 - No Project exists for the folder or an ancestor (checked with `projects.for_cwd`).
 - Activity in other chats (their busy flags changing) never affects, cancels or re-reads this chat's offer.
@@ -47,9 +47,9 @@ Writes:
 - **Archived projects are invisible to the SDK.** `projects.for_cwd` does not return archived Projects, so a folder whose Project was archived can be offered again, and a click creates a new active Project.
 - **Only a live earlier chat counts as corroboration.** Hermes Desktop 1.1.1's `session.list` lists the gateway's live sessions (`scope: "live"`). An older chat in the folder that exists only in storage (never opened or restored in this Desktop run) is not counted until it is opened once; the persisted list alone is not enough.
 - **Dismissal is per chat, not per folder.** A new chat in the same folder asks again.
-- **WSL drive mounts and network shares are not offered.** A folder reached as `/mnt/c/Users/…` inside WSL, a UNC path (`\\server\share` or `\\wsl.localhost\…`) or a drive path outside `Users` never qualifies. Windows folders qualify only as `C:\Users\<name>\<folder>\…` (or the same with forward slashes).
+- **WSL drive mounts and network shares are not offered.** A folder reached as `/mnt/c/Users/…` inside WSL, a UNC path (`\\server\share` or `\\wsl.localhost\…`) or a drive path outside `Users` never qualifies. Windows folders qualify only as `C:\Users\<name>\<folder>\…` with backslashes (the spelling Hermes stores on Windows); forward-slash Windows paths are not offered.
 - **Paths are used exactly as Hermes reports them.** Container and shared-profile names are matched case-insensitively, and the plugin never normalizes a path to make it qualify or to save it; every comparison is against the session's own `cwd` spelling.
-- **A folder whose own name is a generic container (`work`, `library`, `code`, `projects`, …) is never offered, wherever it sits.** Folders inside it qualify; a real project that is itself named one of those words does not.
+- **A folder whose own name is a generic container (`work`, `library`, `code`, `projects`, `OneDrive - <Org>`, …) is never offered, wherever it sits.** Folders inside it qualify; a real project that is itself named one of those words does not.
 - The Desktop sidebar refresh after a save is left to Hermes's own `projects.changed` handling; this plugin does not touch the sidebar. A live run on Desktop 1.1.1 confirmed the new Project appears grouped in the sidebar without a reload.
 
 ## Install

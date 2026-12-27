@@ -103,8 +103,9 @@ test('offers Linux and Windows user-home folders and names the Project from the 
     ['/home/tony/projects/cache-service', 'cache-service'],
     ['/home/tony/Documents/design-review', 'design-review'],
     [String.raw`C:\Users\tony\project-suggest-live`, 'project-suggest-live'],
-    ['D:/Users/Tony/My App', 'My App'],
+    [String.raw`D:\Users\Tony\My App`, 'My App'],
     [String.raw`c:\users\tony\Projects\repo`, 'repo'],
+    [String.raw`/home/tony/weird\name`, String.raw`weird\name`],
   ]
   for (const [path, name] of accepted) {
     const f = await offerFor(path)
@@ -123,6 +124,7 @@ test('Linux and Windows home-lookalikes, system profiles, AppData and malformed 
     '/home/tony', '/home/tony/Documents', '/home/tony/projects', '/home/tony/scratch/app', '/home/tony/.config/app',
     '/home/tony/Documents/Codex/task', '/home/tony/Library/Preferences/thing', '/home/shared/app', '/root/app',
     '/home/tony/snap/app', '/mnt/c/Users/asimo/app',
+    '/home/tony/OneDrive - Contoso', 'D:/Users/Tony/My App',
     String.raw`C:\Users\tony`, String.raw`C:\Users`, 'C:\\', String.raw`C:\Users\Public\app`,
     String.raw`C:\Users\Default\app`, String.raw`C:\Users\Default User\app`, String.raw`C:\Users\All Users\app`,
     String.raw`C:\Users\tony\AppData\Local\app`, 'C:/Users/tony/AppData/Roaming/app', String.raw`C:\Users\tony\Work`,
@@ -132,6 +134,9 @@ test('Linux and Windows home-lookalikes, system profiles, AppData and malformed 
     String.raw`C:\Users\tony\scratch\app`, String.raw`C:\Users\tony\node_modules\app`,
     String.raw`C:\Users\tony\Documents\Codex\task`,
     String.raw`C:\ProgramData\app`, String.raw`D:\work\app`, String.raw`C:\Windows\System32\app`,
+    String.raw`C:\Users\tony\OneDrive - Contoso`, String.raw`C:\Users\tony\OneDrive - Personal`,
+    String.raw`C:\Users\tony\Application Data\app`, String.raw`C:\Users\tony\Local Settings\app`,
+    String.raw`C:\Users\tony\APPDAT~1\Local\app`,
     'C:\\Users\\' + 'a'.repeat(256) + '\\app', String.raw`C:\Users\tony\app` + 'x'.repeat(513),
   ]
   for (const path of rejected) {

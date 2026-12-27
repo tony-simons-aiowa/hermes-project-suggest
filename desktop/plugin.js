@@ -19,7 +19,7 @@ const CONTAINERS = new Set([
   'sites', 'source', 'src', 'templates', 'videos', 'work', 'workspace', 'workspaces',
 ])
 // Any path component with one of these names is working state, never a project.
-const SKIPPED = new Set(['appdata', 'cache', 'caches', 'node_modules', 'scratch', 'snap', 'temp', 'temporaryitems', 'tmp'])
+const SKIPPED = new Set(['appdata', 'application data', 'local settings', 'appdat~1', 'applic~1', 'locals~1', 'cache', 'caches', 'node_modules', 'scratch', 'snap', 'temp', 'temporaryitems', 'tmp'])
 const validId = id => typeof id === 'string' && id !== 'new' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,255}$/.test(id)
 const validProfile = profile => typeof profile === 'string' && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(profile)
 const validPart = part => part.length > 0 && part.length <= 255 && part.trim() === part &&
@@ -27,16 +27,16 @@ const validPart = part => part.length > 0 && part.length <= 255 && part.trim() =
 // Windows file names also forbid these characters; a trailing dot is stripped by the OS.
 const validWinPart = part => validPart(part) && !/[<>:"|?*]/.test(part) && !part.endsWith('.')
 const SHARED_WINDOWS_USERS = new Set(['all users', 'default', 'default user', 'defaultuser0', 'public'])
-const dirsAllowed = dirs => dirs.every(dir => !SKIPPED.has(dir.toLowerCase())) && !CONTAINERS.has(dirs.at(-1).toLowerCase())
-// The folder's own basename, splitting on either path separator.
-const baseName = path => path.split(/[\\/]/).at(-1)
+const dirsAllowed = dirs => { const last = dirs.at(-1).toLowerCase(); return dirs.every(dir => !SKIPPED.has(dir.toLowerCase())) && !CONTAINERS.has(last) && !last.startsWith('onedrive - ') }
+// The folder's own basename: Windows paths split on backslash, POSIX paths on slash.
+const baseName = path => path.split(/^[A-Za-z]:\\/.test(path) ? '\\' : '/').at(-1)
 
 function workspace(path) {
   if (typeof path !== 'string' || path.length > 512) return false
-  // Windows: a folder beneath a drive's Users directory, either separator, with no empty
-  // parts, no AppData/working-state component and no Windows-shared profile.
-  if (/^[A-Za-z]:[\\/]/.test(path)) {
-    const rest = path.slice(3).split(/[\\/]/)
+  // Windows: a folder beneath a drive's Users directory, backslash paths only, with no
+  // empty parts, no AppData/working-state component and no Windows-shared profile.
+  if (/^[A-Za-z]:\\/.test(path)) {
+    const rest = path.slice(3).split('\\')
     if (rest.length < 3 || !rest.every(validWinPart) || rest[0].toLowerCase() !== 'users') return false
     const dirs = rest.slice(1)
     if (dirs[1].toLowerCase() === 'documents' && dirs[2]?.toLowerCase() === 'codex') return false
