@@ -86,6 +86,7 @@ test('containers, hidden and scratch paths, and foreign paths never offer and ne
     '/Users/tony/Music', '/Users/tony/Public', '/Users/tony/projects', '/Users/tony/Documents', '/Users/tony',
     '/Users/tony/Documents/Codex/task', '/Users/tony/Library/Preferences/thing', '/Users/Shared/app/thing',
     '/Users/tony/projects/scratch/app', '/Users/tony/projects/tmp', '/Users/tony/projects/node_modules',
+    '/Users/tony/git', '/Users/tony/Dropbox', '/Users/tony/OneDrive', '/Users/tony/apps', '/Users/tony/Clients',
     '/Users/tony/projects/.hidden', '/Users/tony/projects/-dash', '/Users/tony/projects/example/',
     '/Volumes/Work/app', '/home/tony/projects/app', 'C:\\Users\\tony\\app',
   ]) {
@@ -146,7 +147,11 @@ test('failing or malformed persisted, native and project evidence suppresses', a
     const f = setup(); f.persisted = persisted
     const view = f.open(); await tick(); assert.equal(view(), null, JSON.stringify(persisted)); view.unmount()
   }
-  for (const bad of [null, {}, { sessions: [null, 1] }, { sessions: Array.from({ length: 51 }, (_, i) => ({ id: `s-${i}` })) }]) {
+  for (const bad of [
+    null, {}, { sessions: [null, 1] },
+    { sessions: Array.from({ length: 51 }, (_, i) => ({ id: `s-${i}` })) },
+    { sessions: [{ id: 'stored-1' }, { id: 'stored-older' }, ...Array.from({ length: 49 }, (_, i) => ({ id: `s-${i}` }))] },
+  ]) {
     const f = setup(); f.override = method => method === 'session.list' ? bad : undefined
     const view = f.open(); await tick(); assert.equal(view(), null, JSON.stringify(bad)); view.unmount()
   }
@@ -316,7 +321,7 @@ test('a definite create failure that lands during a turn restores the offer once
   create.reject(Error('disk full')); await pending
   assert.equal(view(), null)
   host.state.busy.set(false); await tick()
-  assert.ok(button(view)); assert.equal(writes(f).length, 1); view.unmount()
+  assert.ok(button(view)); assert.equal(status(view), 'Could not create the Project.'); assert.equal(writes(f).length, 1); view.unmount()
 })
 test('a folder change away and back while the create is pending still reports in that folder', async () => {
   const f = setup(), view = f.open(); await tick(); const create = deferred()
@@ -328,4 +333,98 @@ test('a folder change away and back while the create is pending still reports in
   const project = { id: 'p-1', primary_path: cwd, folders: [{ path: cwd }] }
   f.project = project; create.resolve({ project }); await pending
   assert.equal(status(view), 'Saved as a Project.'); assert.equal(writes(f).length, 1); view.unmount()
+})
+test('activity in another chat never cancels, duplicates or erases the current chat', async () => {
+  const background = () => host.state.busyBySession.set({ 'runtime-1': false, 'runtime-other': true })
+  // during the initial check: one bounded read pair, offer still shown
+  const initial = setup(); const view = initial.open()
+  for (let i = 0; i < 5; i++) background()
+  await tick()
+  assert.ok(button(view)); assert.equal(initial.calls.length, 3); view.unmount()
+  // during the click pre-check: the write still happens
+  const f = setup(), v = f.open(); await tick(); const wait = deferred()
+  f.override = method => method === 'session.list' ? wait.promise : undefined
+  const pending = button(v).props.onClick(); await tick()
+  background(); background()
+  f.override = undefined
+  wait.resolve({ sessions: [{ id: 'stored-1' }, { id: 'stored-older' }] })
+  await pending
+  assert.equal(writes(f).length, 1); assert.equal(status(v), 'Saved as a Project.'); v.unmount()
+  // after a definite failure: the notice survives other chats' updates
+  const g = setup(), w = g.open(); await tick()
+  g.override = method => method === 'projects.create' ? Promise.reject(Error('disk full')) : undefined
+  await button(w).props.onClick()
+  background(); await tick()
+  assert.equal(status(w), 'Could not create the Project.'); assert.ok(button(w)); assert.equal(writes(g).length, 1); w.unmount()
+})
+test('unmounting during the click pre-check does not strand a remounted banner or read from the unmounted view', async () => {
+  const f = setup(), view = f.open(); await tick(); const wait = deferred()
+  f.override = method => method === 'session.list' ? wait.promise : undefined
+  const pending = button(view).props.onClick(); await tick()
+  view.unmount()
+  const before = f.calls.length
+  const again = f.open(); await tick()
+  assert.equal(f.calls.length, before) // no reads while the old reservation is held
+  f.override = undefined
+  const lists = f.calls.filter(([m]) => m === 'session.list').length
+  wait.resolve({ sessions: [{ id: 'stored-1' }, { id: 'stored-older' }] })
+  await pending; await tick()
+  assert.equal(writes(f).length, 0)
+  assert.ok(button(again))
+  assert.equal(f.calls.filter(([m]) => m === 'session.list').length, lists + 1)
+  again.unmount()
+})
+test('a context change while the click pre-flight lookup is pending prevents the create', async () => {
+  const f = setup(), view = f.open(); await tick(); const wait = deferred()
+  f.override = method => method === 'projects.for_cwd' ? wait.promise : undefined
+  const pending = button(view).props.onClick(); await tick()
+  host.state.connectionId.set('remote')
+  wait.resolve({ cwd, project: null, branch: 'main' })
+  await pending
+  assert.equal(writes(f).length, 0); view.unmount()
+})
+test('a context change while the save read-back is pending suppresses the result', async () => {
+  const f = setup(), view = f.open(); await tick(); const readback = deferred(); let lookups = 0
+  const project = { id: 'p-1', primary_path: cwd, folders: [{ path: cwd }] }
+  f.override = method => {
+    if (method === 'projects.create') { f.project = project; return { project } }
+    if (method === 'projects.for_cwd') return ++lookups === 2 ? readback.promise : undefined // click pre-check lookup is 1, read-back is 2
+    return undefined
+  }
+  const pending = button(view).props.onClick(); await tick()
+  host.state.cwd.set(cwd + '-other')
+  readback.resolve({ cwd, project, branch: 'main' })
+  await pending
+  assert.equal(writes(f).length, 1); assert.equal(view(), null); view.unmount()
+})
+test('switching to another chat re-checks eligibility and drops the old chat notice', async () => {
+  const f = setup(), view = f.open(); await tick()
+  f.override = method => method === 'projects.create' ? Promise.reject(Error('disk full')) : undefined
+  await button(view).props.onClick()
+  assert.equal(status(view), 'Could not create the Project.')
+  // same folder, a chat that has never been visited in a separate older session
+  setScope({ sessionId: 'runtime-2', storedSessionId: 'stored-2' })
+  host.state.activeSessionId.set('runtime-2'); host.state.focusedSessionId.set('runtime-2')
+  host.state.focusedStoredSessionId.set('stored-2'); host.state.busyBySession.set({ 'runtime-2': false })
+  await tick()
+  assert.equal(view(), null)
+  // and a chat that is eligible again gets a clean offer without the old notice
+  setScope({ sessionId: 'runtime-1', storedSessionId: 'stored-1' })
+  host.state.activeSessionId.set('runtime-1'); host.state.focusedSessionId.set('runtime-1')
+  host.state.focusedStoredSessionId.set('stored-1'); host.state.busyBySession.set({ 'runtime-1': false })
+  view(); await tick()
+  assert.ok(button(view)); assert.equal(status(view), undefined)
+  view.unmount()
+})
+test('an eligibility break and return re-checks and clears the old notice', async () => {
+  const f = setup(), view = f.open(); await tick()
+  f.override = method => method === 'projects.create' ? Promise.reject(Error('disk full')) : undefined
+  await button(view).props.onClick()
+  assert.equal(status(view), 'Could not create the Project.')
+  const before = f.calls.length
+  host.state.connectionId.set('remote'); await tick()
+  assert.equal(view(), null)
+  host.state.connectionId.set('local'); await tick()
+  assert.ok(button(view)); assert.equal(status(view), undefined); assert.ok(f.calls.length > before)
+  view.unmount()
 })

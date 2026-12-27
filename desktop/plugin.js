@@ -12,10 +12,10 @@ const WATCHED = [
 // Folder names that hold other work rather than one project. Offering to save one of
 // them would make every folder inside it resolve to that Project as an ancestor.
 const CONTAINERS = new Set([
-  'applications', 'bitbucket', 'checkouts', 'clones', 'code', 'codebases', 'desktop', 'dev',
-  'developer', 'development', 'documents', 'downloads', 'github', 'gitlab', 'library', 'movies',
-  'music', 'pictures', 'projects', 'public', 'repos', 'repositories', 'sites', 'source', 'src',
-  'work', 'workspace', 'workspaces',
+  'applications', 'apps', 'bitbucket', 'checkouts', 'clients', 'clones', 'code', 'codebases',
+  'desktop', 'dev', 'developer', 'development', 'documents', 'downloads', 'dropbox', 'git',
+  'github', 'gitlab', 'library', 'movies', 'music', 'onedrive', 'pictures', 'projects', 'public',
+  'repos', 'repositories', 'sites', 'source', 'src', 'work', 'workspace', 'workspaces',
 ])
 // Any path component with one of these names is working state, never a project.
 const SKIPPED = new Set(['scratch', 'cache', 'caches', 'tmp', 'temp', 'temporaryitems', 'node_modules'])
@@ -62,6 +62,7 @@ const projectParams = ({ cwd, profile }) => ({ cwd, profile })
 
 async function repeatWorkspace(context, current) {
   const { cwd, profile, stored } = context
+  if (!current()) return false
   const native = await host.request('session.list', { limit: LIMIT, profile })
   if (!current() || !Array.isArray(native?.sessions) || native.sessions.length > LIMIT) return false
   const ids = native.sessions.map(row => ({ id: row?.id, cwd: row?.cwd }))
@@ -106,11 +107,11 @@ const buttonStyle = {
   border: '1px solid var(--border)', background: 'var(--background)', color: 'var(--foreground)',
 }
 
-function controller(scope, ctx, dismissed, reservations) {
+function controller(scope, ctx, dismissed, reservations, controllers) {
   let context = null, key = ''
   let chatKey = '', revision = 0
   let snapshot = null, listener = null
-  let terminal = null, wasIdle = false
+  let terminal = null, notice = null, wasIdle = false
   let settled = null
   let detach = []
   const publish = next => { snapshot = next; listener?.() }
@@ -130,11 +131,12 @@ function controller(scope, ctx, dismissed, reservations) {
       const existing = await lookup(expected)
       if (!current()) return
       settled = existing === null ? 'ready' : 'hidden'
-      if (settled === 'ready') publish(ready(expected))
+      if (settled === 'ready') publish(ready(expected, notice))
     } catch { /* Missing or ambiguous evidence suppresses the banner. */ }
   }
 
   function refresh(force = false) {
+    if (listener === null) return
     // A chat turn changes actionability, not workspace identity. Keep the settled
     // display decision, but invalidate any in-flight click.
     const chat = contextFor(scope, false)
@@ -143,6 +145,7 @@ function controller(scope, ctx, dismissed, reservations) {
       chatKey = nextChatKey
       settled = null
       terminal = null
+      notice = null
     }
     const next = contextFor(scope)
     if (wasIdle && !next && terminal) terminal = null
@@ -156,15 +159,17 @@ function controller(scope, ctx, dismissed, reservations) {
     if (!next) return
     const id = sessionPath(next)
     if (wasDismissed(id) || reservations.has(id)) return
-    if (settled === 'ready') publish(ready(next))
+    if (settled === 'ready') publish(ready(next, notice))
     else if (settled === null) void check(next, version)
   }
 
   function subscribe(notify) {
     listener = notify
-    detach = WATCHED.map(name => host.state[name].listen(refresh))
+    detach = WATCHED.map(name => host.state[name].listen(() => refresh()))
+    controllers.add(refresh)
     refresh()
     return () => {
+      controllers.delete(refresh)
       for (const off of detach) off()
       detach = []
       listener = null
@@ -173,6 +178,7 @@ function controller(scope, ctx, dismissed, reservations) {
       chatKey = ''
       settled = null
       terminal = null
+      notice = null
       wasIdle = false
       snapshot = null
     }
@@ -200,11 +206,16 @@ function controller(scope, ctx, dismissed, reservations) {
       terminal = { kind: 'status', context: expected, message }
       publish(terminal)
     }
-    let sent = false, retryable = false, shown = false
+    const showNotice = message => {
+      notice = message
+      publish(ready(expected, message))
+    }
+    let sent = false, retryable = false
+    notice = null
     publish({ kind: 'saving', context: expected })
     try {
       if (!await repeatWorkspace(expected, current) || !current()) {
-        if (current()) { publish(ready(expected, 'Could not reverify this chat and folder.')); shown = true }
+        if (current()) showNotice('Could not reverify this chat and folder.')
         return
       }
       const existing = await lookup(expected)
@@ -212,7 +223,6 @@ function controller(scope, ctx, dismissed, reservations) {
       if (existing !== null) {
         settled = 'hidden'
         status('This folder already belongs to a project.')
-        shown = true
         return
       }
       const { cwd, profile } = expected
@@ -239,17 +249,20 @@ function controller(scope, ctx, dismissed, reservations) {
         // cannot be duplicated. Nothing retries without a click.
         retryable = true
         settled = 'ready'
-        publish(ready(expected, 'Could not create the Project.'))
+        showNotice('Could not create the Project.')
       } else {
         status('Could not confirm the project was saved. Check Projects.')
       }
     } catch {
       if (sent) settled = 'hidden'
       if (sent) status('Could not confirm the project was saved. Check Projects.')
-      else if (current()) { publish(ready(expected, 'Could not reverify this chat and folder.')); shown = true }
+      else if (current()) showNotice('Could not reverify this chat and folder.')
     } finally {
-      if (!sent || retryable) reservations.delete(id)
-      if (!sent && !shown) refresh(true)
+      if (!sent || retryable) {
+        reservations.delete(id)
+        // Wake any other mounted copy that was waiting on this reservation.
+        for (const wake of [...controllers]) wake(true)
+      }
     }
   }
 
@@ -266,11 +279,11 @@ export default {
       typeof sdk.gatewayActivationEpoch !== 'function' || typeof host.listPersistedSessions !== 'function' ||
       typeof sdk.COMPOSER_AREAS?.top !== 'string' || !WATCHED.every(name => typeof host.state?.[name]?.listen === 'function') ||
       typeof ctx.storage?.get !== 'function' || typeof ctx.storage?.set !== 'function') return
-    const dismissed = new Set(), reservations = new Set()
+    const dismissed = new Set(), reservations = new Set(), controllers = new Set()
     function Banner() {
       const scope = sdk.useComposerSession()
       const epoch = sdk.useGatewayActivationEpoch()
-      const model = useMemo(() => controller(scope ?? {}, ctx, dismissed, reservations), [scope?.sessionId, scope?.storedSessionId, epoch])
+      const model = useMemo(() => controller(scope ?? {}, ctx, dismissed, reservations, controllers), [scope?.sessionId, scope?.storedSessionId, epoch])
       const value = useSyncExternalStore(model.subscribe, model.getSnapshot)
       const required = contextFor(scope ?? {}, value?.kind !== 'status')
       if (!value || identity(required) !== identity(value.context)) return null

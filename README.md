@@ -15,6 +15,7 @@ macOS only today: only paths of the form `/Users/<name>/<folder>/…` can qualif
 - The composer's folder is a specific user folder: home itself, generic containers (`Developer`, `dev`, `src`, `repos`, `work`, `workspace`, `GitHub`, `Documents/GitHub`, `Pictures`, `Music`, `Public`, `projects`, `code`, `Documents`, `Desktop`, `Downloads`, …), `~/Library`, `/Users/Shared`, the `Documents/Codex` data path, hidden components, and working-state folders (`scratch`, `cache`, `tmp`, `temp`, `node_modules`) never qualify.
 - The folder was used in a **distinct earlier** persisted session that also has this exact `cwd` and is corroborated by `session.list`.
 - No Project exists for the folder or an ancestor (checked with `projects.for_cwd`).
+- Activity in other chats (their busy flags changing) never affects, cancels or re-reads this chat's offer.
 
 Malformed, failing or ambiguous evidence hides the banner instead of guessing.
 
@@ -45,6 +46,7 @@ Writes:
 
 - **Archived projects are invisible to the SDK.** `projects.for_cwd` does not return archived Projects, so a folder whose Project was archived can be offered again, and a click creates a new active Project.
 - **Dismissal is per chat, not per folder.** A new chat in the same folder asks again.
+- **Container names are excluded at any depth.** A real project whose own folder is named like `work`, `library`, `code` or `projects` is never offered.
 - The Desktop sidebar refresh after a save is left to Hermes's own `projects.changed` handling; this plugin does not touch the sidebar.
 - This revision has been tested with the Node suite below; it has not yet been exercised in a live packaged Desktop session.
 
@@ -52,7 +54,7 @@ Writes:
 
 Copy the plugin folder (with `plugin.yaml` and `desktop/plugin.js` inside) to `$HERMES_HOME/plugins/project-suggest/`, then enable **Project Suggest** in Desktop's plugin settings. For a bare disk-plugin trial, place `desktop/plugin.js` at `$HERMES_HOME/desktop-plugins/project-suggest/plugin.js` instead. If you manually installed the v0.1 skill, don't preload it with this version.
 
-Requires Hermes `>=1.0.8`. The plugin imports only `@hermes/plugin-sdk`, `react` and `react/jsx-runtime`; every SDK symbol it uses is present in the installed Desktop 1.1.1 SDK bundle (`sdk-DApAKlUd.js`) and was exercised against 1.0.8.
+Requires Hermes `>=1.0.8`. The plugin imports only `@hermes/plugin-sdk`, `react` and `react/jsx-runtime`; every SDK symbol it uses is present in the installed Desktop 1.1.1 SDK bundle (`sdk-DApAKlUd.js`). An earlier revision of this plugin ran in Desktop 1.0.8; this revision has not been run live in Desktop yet.
 
 ## Development
 
@@ -64,6 +66,6 @@ node --check desktop/plugin.js
 hermes plugins validate --require-sdk .
 ```
 
-The suite uses `node:module` `registerHooks` (Node 22.15+/24+): 27 tests pass on Node 26.12.0. Tests load the real `desktop/plugin.js` against an SDK stub and a React stub that — like React — only re-renders a mounted view when the store notifies. They cover the path allowlist, every local/profile/gateway/owner/session/idle gate, malformed evidence, dismissal persistence and storage failures, exact bounded reads and payload, double clicks, stale clicks, route and folder changes, read-back mismatches, definite-failure retry, uncertain saves, listener cleanup and turns that start during a save. A 36-mutation check (each guard, path rule and shipped behaviour disabled or inverted one at a time) is caught by the suite.
+The suite uses `node:module` `registerHooks` (Node 22.15+/24+): 33 tests pass on Node 26.12.0. Tests load the real `desktop/plugin.js` against an SDK stub (atoms call listeners with `(value, oldValue)`, as nanostores does) and a React stub that — like React — only re-renders a mounted view when the store notifies. They cover the path allowlist, every local/profile/gateway/owner/session/idle gate, malformed evidence, dismissal persistence and storage failures, exact bounded reads and payload, double clicks, stale clicks, route and folder changes, read-back mismatches, definite-failure retry, uncertain saves, other-chat activity, unmount/remount during a save, listener cleanup and turns that start during a save. A 49-mutation check (each guard, path rule and shipped behaviour disabled or inverted one at a time) is caught by the suite.
 
 MIT licensed; see [LICENSE](LICENSE).

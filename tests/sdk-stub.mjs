@@ -9,7 +9,9 @@ function atom(value) {
   const listeners = new Set()
   return {
     get: () => value,
-    set(next) { value = next; for (const fn of listeners) fn() },
+    // Real nanostores call listeners with (newValue, oldValue); a listener that
+    // takes an argument must not be handed one it did not ask for.
+    set(next) { const old = value; value = next; for (const fn of listeners) fn(next, old) },
     listen(fn) { listeners.add(fn); return () => listeners.delete(fn) },
     count: () => listeners.size,
   }
