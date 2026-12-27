@@ -54,7 +54,7 @@ Writes:
 
 Copy the plugin folder (with `plugin.yaml` and `desktop/plugin.js` inside) to `$HERMES_HOME/plugins/project-suggest/`, then enable **Project Suggest** in Desktop's plugin settings. For a bare disk-plugin trial, place `desktop/plugin.js` at `$HERMES_HOME/desktop-plugins/project-suggest/plugin.js` instead. If you manually installed the v0.1 skill, don't preload it with this version.
 
-Requires Hermes `>=1.0.8`. The plugin imports only `@hermes/plugin-sdk`, `react` and `react/jsx-runtime`; every SDK symbol it uses is present in the installed Desktop 1.1.1 SDK bundle (`sdk-DApAKlUd.js`). This revision was run live on Desktop 1.1.1 (below); it has not been run on 1.0.8.
+Requires Hermes `>=1.1.1`, the Desktop release this revision was run live on (below). The plugin imports only `@hermes/plugin-sdk`, `react` and `react/jsx-runtime`; every SDK symbol it uses is present in the installed Desktop 1.1.1 SDK bundle (`sdk-DApAKlUd.js`). It has not been run on older Desktop releases.
 
 Live check on packaged Hermes Desktop 1.1.1 in an isolated profile: the banner appeared in the later of two chats in one folder and not in the folder's oldest chat or a single-chat folder; **Save as Project** created exactly one Project with the right primary folder and showed “Saved as a Project.” while leaving the composer draft and chat messages untouched; the sidebar regrouped under the new Project; **Not now** hid the banner across chat switches and a page reload and created nothing; switching chats right after clicking Save cancelled the save before any write and the offer came back on return; chats in the already-saved folder got no offer. The 1.1.1 gateway's `session.list` proved to be live-scope only (see Known limitations).
 
