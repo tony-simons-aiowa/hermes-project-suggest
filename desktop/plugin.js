@@ -12,29 +12,44 @@ const WATCHED = [
 // Folder names that hold other work rather than one project. Offering to save one of
 // them would make every folder inside it resolve to that Project as an ancestor.
 const CONTAINERS = new Set([
-  'applications', 'apps', 'bitbucket', 'checkouts', 'clients', 'clones', 'code', 'codebases',
-  'desktop', 'dev', 'developer', 'development', 'documents', 'downloads', 'dropbox', 'git',
-  'github', 'gitlab', 'library', 'movies', 'music', 'onedrive', 'pictures', 'projects', 'public',
-  'repos', 'repositories', 'sites', 'source', 'src', 'work', 'workspace', 'workspaces',
+  '3d objects', 'application data', 'applications', 'appdata', 'apps', 'bitbucket', 'checkouts', 'clients',
+  'clones', 'code', 'codebases', 'contacts', 'desktop', 'dev', 'developer', 'development', 'documents',
+  'downloads', 'dropbox', 'favorites', 'git', 'github', 'gitlab', 'library', 'links', 'movies', 'music',
+  'onedrive', 'pictures', 'projects', 'public', 'repos', 'repositories', 'saved games', 'searches',
+  'sites', 'source', 'src', 'templates', 'videos', 'work', 'workspace', 'workspaces',
 ])
 // Any path component with one of these names is working state, never a project.
-const SKIPPED = new Set(['scratch', 'cache', 'caches', 'tmp', 'temp', 'temporaryitems', 'node_modules'])
+const SKIPPED = new Set(['appdata', 'cache', 'caches', 'node_modules', 'scratch', 'snap', 'temp', 'temporaryitems', 'tmp'])
 const validId = id => typeof id === 'string' && id !== 'new' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,255}$/.test(id)
 const validProfile = profile => typeof profile === 'string' && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(profile)
 const validPart = part => part.length > 0 && part.length <= 255 && part.trim() === part &&
   !part.startsWith('.') && !part.startsWith('-') && !/[\x00-\x1f\x7f]/.test(part)
+// Windows file names also forbid these characters; a trailing dot is stripped by the OS.
+const validWinPart = part => validPart(part) && !/[<>:"|?*]/.test(part) && !part.endsWith('.')
+const SHARED_WINDOWS_USERS = new Set(['all users', 'default', 'default user', 'defaultuser0', 'public'])
+const dirsAllowed = dirs => dirs.every(dir => !SKIPPED.has(dir.toLowerCase())) && !CONTAINERS.has(dirs.at(-1).toLowerCase())
+// The folder's own basename, splitting on either path separator.
+const baseName = path => path.split(/[\\/]/).at(-1)
 
 function workspace(path) {
   if (typeof path !== 'string' || path.length > 512) return false
+  // Windows: a folder beneath a drive's Users directory, either separator, with no empty
+  // parts, no AppData/working-state component and no Windows-shared profile.
+  if (/^[A-Za-z]:[\\/]/.test(path)) {
+    const rest = path.slice(3).split(/[\\/]/)
+    if (rest.length < 3 || !rest.every(validWinPart) || rest[0].toLowerCase() !== 'users') return false
+    const dirs = rest.slice(1)
+    if (dirs[1].toLowerCase() === 'documents' && dirs[2]?.toLowerCase() === 'codex') return false
+    return !SHARED_WINDOWS_USERS.has(dirs[0].toLowerCase()) && dirsAllowed(dirs)
+  }
   const parts = path.split('/')
-  // Conservative local macOS workspaces: a named folder beneath a user home.
+  // Conservative local POSIX workspaces: a named folder beneath a user home (macOS /Users, Linux /home).
   // No normalization or inferred path is used to qualify a suggestion.
-  if (parts.length < 4 || parts[0] !== '' || parts[1] !== 'Users') return false
+  if (parts.length < 4 || parts[0] !== '' || (parts[1] !== 'Users' && parts[1] !== 'home')) return false
   const dirs = parts.slice(2)
   if (!dirs.every(validPart)) return false
   if (dirs[0].toLowerCase() === 'shared' || dirs[1].toLowerCase() === 'library') return false
-  if (dirs.some(dir => SKIPPED.has(dir.toLowerCase()))) return false
-  if (CONTAINERS.has(dirs.at(-1).toLowerCase())) return false
+  if (!dirsAllowed(dirs)) return false
   if (dirs[1].toLowerCase() === 'documents' && dirs[2]?.toLowerCase() === 'codex') return false
   return true
 }
@@ -233,7 +248,7 @@ function controller(scope, ctx, dismissed, reservations, controllers) {
       let created = null
       try {
         const result = await host.request('projects.create', {
-          name: cwd.split('/').at(-1), folders: [cwd], primary_path: cwd, profile, use: false,
+          name: baseName(cwd), folders: [cwd], primary_path: cwd, profile, use: false,
         })
         created = result?.project ?? null
       } catch { /* A timeout or duplicate could have committed. Read back once. */ }
@@ -290,7 +305,7 @@ export default {
       const value = useSyncExternalStore(model.subscribe, model.getSnapshot)
       const required = contextFor(scope ?? {}, value?.kind !== 'status')
       if (!value || identity(required) !== identity(value.context)) return null
-      const name = value.context.cwd.split('/').at(-1)
+      const name = baseName(value.context.cwd)
       if (value.kind === 'status') return jsx('div', { style: bannerStyle, role: 'status', children: value.message })
       const saving = value.kind === 'saving'
       return jsxs('div', {

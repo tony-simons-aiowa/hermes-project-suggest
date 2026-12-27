@@ -1,11 +1,11 @@
 name: project-suggest
 label: Project Suggest
-version: "0.2.0"
+version: "0.3.0"
 description: Offer to save a repeatedly used local chat folder as a Hermes Project from the Desktop composer.
 author: Tony Simons
 license: MIT
 requires_hermes: ">=1.1.1"
-platforms: [macos]
+platforms: [macos, windows, linux]
 provides_tools: []
 provides_hooks: []
 provides_middleware: []

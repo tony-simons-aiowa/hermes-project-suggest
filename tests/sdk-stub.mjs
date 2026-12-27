@@ -40,7 +40,7 @@ export function reset() {
     if (method === 'session.list') return { sessions: fixture.rows.map(({ id }) => ({ id })) }
     if (method === 'projects.for_cwd') return { cwd: params.cwd, project: fixture.project, branch: 'main' }
     if (method === 'projects.create') {
-      fixture.project = { id: 'p-1', primary_path: cwd, folders: [{ path: cwd }] }
+      fixture.project = { id: 'p-1', primary_path: params.primary_path, folders: params.folders.map(path => ({ path })) }
       return { project: fixture.project }
     }
     throw Error(`Unexpected request ${method}`)

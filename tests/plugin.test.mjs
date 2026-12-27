@@ -88,8 +88,53 @@ test('containers, hidden and scratch paths, and foreign paths never offer and ne
     '/Users/tony/projects/scratch/app', '/Users/tony/projects/tmp', '/Users/tony/projects/node_modules',
     '/Users/tony/git', '/Users/tony/Dropbox', '/Users/tony/OneDrive', '/Users/tony/apps', '/Users/tony/Clients',
     '/Users/tony/projects/.hidden', '/Users/tony/projects/-dash', '/Users/tony/projects/example/',
-    '/Volumes/Work/app', '/home/tony/projects/app', 'C:\\Users\\tony\\app',
+    '/Volumes/Work/app',
   ]) {
+    const f = await offerFor(path)
+    assert.equal(f.view(), null, path)
+    assert.deepEqual(f.calls, [], path)
+    f.view.unmount()
+  }
+})
+
+test('offers Linux and Windows user-home folders and names the Project from the folder basename', async () => {
+  const accepted = [
+    ['/home/tony/project-suggest-live', 'project-suggest-live'],
+    ['/home/tony/projects/cache-service', 'cache-service'],
+    ['/home/tony/Documents/design-review', 'design-review'],
+    [String.raw`C:\Users\tony\project-suggest-live`, 'project-suggest-live'],
+    ['D:/Users/Tony/My App', 'My App'],
+    [String.raw`c:\users\tony\Projects\repo`, 'repo'],
+  ]
+  for (const [path, name] of accepted) {
+    const f = await offerFor(path)
+    assert.ok(button(f.view), path)
+    const label = find(f.view(), node => node.type === 'span' && typeof node.props?.children === 'string' && node.props.children.startsWith('Save '))
+    assert.equal(label.props.children, `Save ${name} as a Project?`, path)
+    await button(f.view).props.onClick()
+    assert.equal(writes(f).length, 1, path)
+    assert.deepEqual(writes(f)[0][1], { name, folders: [path], primary_path: path, profile: 'default', use: false }, path)
+    assert.equal(status(f.view), 'Saved as a Project.', path)
+    f.view.unmount()
+  }
+})
+test('Linux and Windows home-lookalikes, system profiles, AppData and malformed Windows paths never offer and never read', async () => {
+  const rejected = [
+    '/home/tony', '/home/tony/Documents', '/home/tony/projects', '/home/tony/scratch/app', '/home/tony/.config/app',
+    '/home/tony/Documents/Codex/task', '/home/tony/Library/Preferences/thing', '/home/shared/app', '/root/app',
+    '/home/tony/snap/app', '/mnt/c/Users/asimo/app',
+    String.raw`C:\Users\tony`, String.raw`C:\Users`, 'C:\\', String.raw`C:\Users\Public\app`,
+    String.raw`C:\Users\Default\app`, String.raw`C:\Users\Default User\app`, String.raw`C:\Users\All Users\app`,
+    String.raw`C:\Users\tony\AppData\Local\app`, 'C:/Users/tony/AppData/Roaming/app', String.raw`C:\Users\tony\Work`,
+    String.raw`C:\Users\tony\projects`, String.raw`C:\Users\tony\foo` + '\\', String.raw`C:\Users\tony\\app`,
+    String.raw`\Users\tony\app`, String.raw`\\server\share\app`, String.raw`\\wsl.localhost\Ubuntu\home\tony\app`,
+    String.raw`C:Users\tony\app`, String.raw`C:\Users\tony\foo:bar`, String.raw`C:\Users\tony\foo\bar.`,
+    String.raw`C:\Users\tony\scratch\app`, String.raw`C:\Users\tony\node_modules\app`,
+    String.raw`C:\Users\tony\Documents\Codex\task`,
+    String.raw`C:\ProgramData\app`, String.raw`D:\work\app`, String.raw`C:\Windows\System32\app`,
+    'C:\\Users\\' + 'a'.repeat(256) + '\\app', String.raw`C:\Users\tony\app` + 'x'.repeat(513),
+  ]
+  for (const path of rejected) {
     const f = await offerFor(path)
     assert.equal(f.view(), null, path)
     assert.deepEqual(f.calls, [], path)
