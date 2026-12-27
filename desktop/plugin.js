@@ -166,10 +166,13 @@ function controller(scope, ctx, dismissed, reservations, controllers) {
   function subscribe(notify) {
     listener = notify
     detach = WATCHED.map(name => host.state[name].listen(() => refresh()))
-    controllers.add(refresh)
+    // Woken only when a reservation for this exact chat, profile and folder is released,
+    // never by another chat's save finishing.
+    const wake = released => { if (context && sessionPath(context) === released) refresh(true) }
+    controllers.add(wake)
     refresh()
     return () => {
-      controllers.delete(refresh)
+      controllers.delete(wake)
       for (const off of detach) off()
       detach = []
       listener = null
@@ -260,8 +263,8 @@ function controller(scope, ctx, dismissed, reservations, controllers) {
     } finally {
       if (!sent || retryable) {
         reservations.delete(id)
-        // Wake any other mounted copy that was waiting on this reservation.
-        for (const wake of [...controllers]) wake(true)
+        // Wake only a mounted copy waiting on this reservation for the same chat and folder.
+        for (const wake of [...controllers]) wake(id)
       }
     }
   }

@@ -46,7 +46,7 @@ Writes:
 
 - **Archived projects are invisible to the SDK.** `projects.for_cwd` does not return archived Projects, so a folder whose Project was archived can be offered again, and a click creates a new active Project.
 - **Dismissal is per chat, not per folder.** A new chat in the same folder asks again.
-- **Container names are excluded at any depth.** A real project whose own folder is named like `work`, `library`, `code` or `projects` is never offered.
+- **A folder whose own name is a generic container (`work`, `library`, `code`, `projects`, …) is never offered, wherever it sits.** Folders inside it qualify; a real project that is itself named one of those words does not.
 - The Desktop sidebar refresh after a save is left to Hermes's own `projects.changed` handling; this plugin does not touch the sidebar.
 - This revision has been tested with the Node suite below; it has not yet been exercised in a live packaged Desktop session.
 
@@ -66,6 +66,6 @@ node --check desktop/plugin.js
 hermes plugins validate --require-sdk .
 ```
 
-The suite uses `node:module` `registerHooks` (Node 22.15+/24+): 33 tests pass on Node 26.12.0. Tests load the real `desktop/plugin.js` against an SDK stub (atoms call listeners with `(value, oldValue)`, as nanostores does) and a React stub that — like React — only re-renders a mounted view when the store notifies. They cover the path allowlist, every local/profile/gateway/owner/session/idle gate, malformed evidence, dismissal persistence and storage failures, exact bounded reads and payload, double clicks, stale clicks, route and folder changes, read-back mismatches, definite-failure retry, uncertain saves, other-chat activity, unmount/remount during a save, listener cleanup and turns that start during a save. A 49-mutation check (each guard, path rule and shipped behaviour disabled or inverted one at a time) is caught by the suite.
+The suite uses `node:module` `registerHooks` (Node 22.15+/24+): 35 tests pass on Node 26.12.0. Tests load the real `desktop/plugin.js` against an SDK stub (atoms call listeners with `(value, oldValue)`, as nanostores does) and a React stub that — like React — only re-renders a mounted view when the store notifies. They cover the path allowlist, every local/profile/gateway/owner/session/idle gate, malformed evidence, dismissal persistence and storage failures, exact bounded reads and payload, double clicks, stale clicks, route and folder changes, read-back mismatches, definite-failure retry, uncertain saves, other-chat activity, unmount/remount during a save, listener cleanup and turns that start during a save. 51 selected mutations (guards, path rules and shipped behaviours disabled or inverted one at a time) are caught by the suite.
 
 MIT licensed; see [LICENSE](LICENSE).

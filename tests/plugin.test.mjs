@@ -428,3 +428,45 @@ test('an eligibility break and return re-checks and clears the old notice', asyn
   assert.ok(button(view)); assert.equal(status(view), undefined); assert.ok(f.calls.length > before)
   view.unmount()
 })
+test('releasing one chat\'s cancelled save does not disturb another chat\'s pending save', async () => {
+  const f = setup()
+  f.rows = ['stored-2', 'stored-1', 'stored-older'].map(id => ({ id, cwd }))
+  const view = f.open(); await tick()
+  assert.ok(button(view))
+  const stall1 = deferred()
+  f.override = method => method === 'session.list' ? stall1.promise : undefined
+  const save1 = button(view).props.onClick(); await tick()
+  f.override = undefined
+  setScope({ sessionId: 'runtime-2', storedSessionId: 'stored-2' })
+  host.state.busyBySession.set({ 'runtime-1': false, 'runtime-2': false })
+  host.state.activeSessionId.set('runtime-2'); host.state.focusedSessionId.set('runtime-2')
+  host.state.focusedStoredSessionId.set('stored-2')
+  view(); await tick()
+  assert.ok(button(view))
+  const stall2 = deferred()
+  f.override = method => method === 'session.list' ? stall2.promise : undefined
+  const save2 = button(view).props.onClick(); await tick()
+  f.override = undefined
+  stall1.resolve({ sessions: [] })
+  await save1; await tick()
+  assert.equal(writes(f).length, 0)
+  stall2.resolve({ sessions: f.rows.map(({ id }) => ({ id })) })
+  await save2
+  assert.equal(writes(f).length, 1); assert.equal(status(view), 'Saved as a Project.')
+  view.unmount()
+})
+test('a context change while a failed create read-back is pending never readies the new folder', async () => {
+  const f = setup(), view = f.open(); await tick(); const readback = deferred(); let lookups = 0
+  f.override = method => {
+    if (method === 'projects.create') return Promise.reject(Error('disk full'))
+    if (method === 'projects.for_cwd') return ++lookups === 2 ? readback.promise : undefined
+    return undefined
+  }
+  const pending = button(view).props.onClick(); await tick()
+  host.state.cwd.set(cwd + '-other')
+  readback.resolve({ cwd, project: null, branch: 'main' })
+  await pending
+  host.state.busy.set(true); host.state.busy.set(false)
+  assert.equal(view(), null)
+  view.unmount()
+})
