@@ -13,7 +13,7 @@ macOS only today: only paths of the form `/Users/<name>/<folder>/…` can qualif
 - The focused composer is the active, primary chat in a **local** connection and profile: the runtime and durable session IDs, session owner, focused profile, gateway profile, gateway readiness and the plugin-visible connection must all agree, and no Hermes cloud serving may be reported.
 - The chat is idle (not busy, not awaiting a response, and its per-session busy flag is clear).
 - The composer's folder is a specific user folder: home itself, generic containers (`Developer`, `dev`, `src`, `repos`, `work`, `workspace`, `GitHub`, `Documents/GitHub`, `Pictures`, `Music`, `Public`, `projects`, `code`, `Documents`, `Desktop`, `Downloads`, …), `~/Library`, `/Users/Shared`, the `Documents/Codex` data path, hidden components, and working-state folders (`scratch`, `cache`, `tmp`, `temp`, `node_modules`) never qualify.
-- The folder was used in a **distinct earlier** persisted session that also has this exact `cwd` and is corroborated by `session.list`.
+- The folder was used in a **distinct earlier** persisted session that also has this exact `cwd`, is live in the running Desktop (open or restored since the desktop started) and is corroborated by `session.list`.
 - No Project exists for the folder or an ancestor (checked with `projects.for_cwd`).
 - Activity in other chats (their busy flags changing) never affects, cancels or re-reads this chat's offer.
 
@@ -45,16 +45,18 @@ Writes:
 ## Known limitations
 
 - **Archived projects are invisible to the SDK.** `projects.for_cwd` does not return archived Projects, so a folder whose Project was archived can be offered again, and a click creates a new active Project.
+- **Only a live earlier chat counts as corroboration.** Hermes Desktop 1.1.1's `session.list` lists the gateway's live sessions (`scope: "live"`). An older chat in the folder that exists only in storage (never opened or restored in this Desktop run) is not counted until it is opened once; the persisted list alone is not enough.
 - **Dismissal is per chat, not per folder.** A new chat in the same folder asks again.
 - **A folder whose own name is a generic container (`work`, `library`, `code`, `projects`, …) is never offered, wherever it sits.** Folders inside it qualify; a real project that is itself named one of those words does not.
-- The Desktop sidebar refresh after a save is left to Hermes's own `projects.changed` handling; this plugin does not touch the sidebar.
-- This revision has been tested with the Node suite below; it has not yet been exercised in a live packaged Desktop session.
+- The Desktop sidebar refresh after a save is left to Hermes's own `projects.changed` handling; this plugin does not touch the sidebar. A live run on Desktop 1.1.1 confirmed the new Project appears grouped in the sidebar without a reload.
 
 ## Install
 
 Copy the plugin folder (with `plugin.yaml` and `desktop/plugin.js` inside) to `$HERMES_HOME/plugins/project-suggest/`, then enable **Project Suggest** in Desktop's plugin settings. For a bare disk-plugin trial, place `desktop/plugin.js` at `$HERMES_HOME/desktop-plugins/project-suggest/plugin.js` instead. If you manually installed the v0.1 skill, don't preload it with this version.
 
-Requires Hermes `>=1.0.8`. The plugin imports only `@hermes/plugin-sdk`, `react` and `react/jsx-runtime`; every SDK symbol it uses is present in the installed Desktop 1.1.1 SDK bundle (`sdk-DApAKlUd.js`). An earlier revision of this plugin ran in Desktop 1.0.8; this revision has not been run live in Desktop yet.
+Requires Hermes `>=1.0.8`. The plugin imports only `@hermes/plugin-sdk`, `react` and `react/jsx-runtime`; every SDK symbol it uses is present in the installed Desktop 1.1.1 SDK bundle (`sdk-DApAKlUd.js`). This revision was run live on Desktop 1.1.1 (below); it has not been run on 1.0.8.
+
+Live check on packaged Hermes Desktop 1.1.1 in an isolated profile: the banner appeared in the later of two chats in one folder and not in the folder's oldest chat or a single-chat folder; **Save as Project** created exactly one Project with the right primary folder and showed “Saved as a Project.” while leaving the composer draft and chat messages untouched; the sidebar regrouped under the new Project; **Not now** hid the banner across chat switches and a page reload and created nothing; switching chats right after clicking Save cancelled the save before any write and the offer came back on return; chats in the already-saved folder got no offer. The 1.1.1 gateway's `session.list` proved to be live-scope only (see Known limitations).
 
 ## Development
 
